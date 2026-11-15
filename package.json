@@ -21,6 +21,7 @@
     "multicast-dns": "^7.2.5",
     "otplib": "^13.4.1",
     "qrcode": "^1.5.4",
-    "socket.io": "^4.8.3"
+    "socket.io": "^4.8.3",
+    "stripe": "^22.5.0"
   }
 }

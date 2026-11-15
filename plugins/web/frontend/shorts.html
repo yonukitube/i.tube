@@ -636,11 +636,12 @@ ${video.subscribers || 0}
 </span>
 
 </div>
-
-
+<div class="action">
+<button type="button" onclick="reportShort(${video.id})">🚩</button>
+<span>Report</span>
 </div>
 
-
+</div>
 <div class="progress-container">
 
 <div class="progress"></div>
@@ -1297,6 +1298,48 @@ async function copyVideoLink(id){
 /* =========================
    Escape HTML
 ========================= */
+
+
+async function reportShort(videoId) {
+    const token = localStorage.token;
+    if (!token) {
+        alert("Please sign in first.");
+        return;
+    }
+
+    const reason = prompt("Why are you reporting this Short?");
+    if (reason === null) return;
+
+    if (!reason.trim() || reason.trim().length > 1000) {
+        alert("Please enter a reason between 1 and 1000 characters.");
+        return;
+    }
+
+    try {
+        const response = await fetch("/reports/create", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + token
+            },
+            body: JSON.stringify({
+                video_id: videoId,
+                reason: reason.trim()
+            })
+        });
+
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            alert(result.error || "Could not submit report.");
+            return;
+        }
+
+        alert("Your report has been submitted.");
+    } catch (error) {
+        alert("Connection error: " + error.message);
+    }
+}
 
 function escapeHTML(text){
 

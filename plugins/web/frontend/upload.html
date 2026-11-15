@@ -156,6 +156,14 @@ Shorts
 </select>
 
 <input
+id="videoUrl"
+type="url"
+placeholder="Direct video URL (MP4, WebM...)"
+style="width:100%;padding:10px;margin:8px 0;">
+
+<div id="videoUrlStatus"></div>
+
+<input
 id="video"
 type="file"
 accept="video/*">
@@ -181,6 +189,121 @@ Upload
 </div>
 
 <script>
+
+
+let importedVideoFile = null;
+
+async function importVideoUrl(){
+
+    const input =
+        document.getElementById("videoUrl");
+
+    const status =
+        document.getElementById("videoUrlStatus");
+
+    const url =
+        input.value.trim();
+
+    if(!url){
+        return;
+    }
+
+    const token =
+        localStorage.token;
+
+    if(!token){
+
+        status.innerHTML =
+            "Please login first.";
+
+        return;
+
+    }
+
+    status.innerHTML =
+        "Downloading video...";
+
+    try{
+
+        const response =
+            await fetch(
+                "/videos/import-url",
+                {
+                    method:"POST",
+
+                    headers:{
+                        "Content-Type":
+                            "application/json",
+
+                        "Authorization":
+                            "Bearer " + token
+                    },
+
+                    body:
+                        JSON.stringify({
+                            url
+                        })
+                }
+            );
+
+        const data =
+            await response.json();
+
+        if(
+            !response.ok ||
+            !data.success ||
+            !data.file
+        ){
+
+            status.innerHTML =
+                data.error ||
+                "Unable to import video.";
+
+            return;
+
+        }
+
+        importedVideoFile =
+            data.file;
+
+        status.innerHTML =
+            "✅ Video downloaded and ready";
+
+    }catch(error){
+
+        console.error(
+            "Video URL import error:",
+            error
+        );
+
+        status.innerHTML =
+            "Unable to import video.";
+
+    }
+
+}
+
+const videoUrlInput =
+    document.getElementById("videoUrl");
+
+if(videoUrlInput){
+
+    videoUrlInput.addEventListener(
+        "keydown",
+        event => {
+
+            if(event.key === "Enter"){
+
+                event.preventDefault();
+
+                importVideoUrl();
+
+            }
+
+        }
+    );
+
+}
 
 function upload(){
 

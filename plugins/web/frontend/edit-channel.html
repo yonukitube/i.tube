@@ -318,9 +318,12 @@ Private
 
 
 <button onclick="updateVideo(${video.id})">
-
 Save Video
+</button>
 
+<input type="file" id="replace-file-${video.id}" accept="video/*">
+<button type="button" onclick="replaceVideo(${video.id})">
+Replace Video File Only
 </button>
 
 
@@ -347,6 +350,37 @@ Delete Video
 
 
 
+
+
+async function replaceVideo(id) {
+    const input = document.getElementById("replace-file-" + id);
+    if (!input || !input.files || !input.files[0]) {
+        alert("Choose a replacement video file first.");
+        return;
+    }
+
+    const form = new FormData();
+    form.append("video", input.files[0]);
+
+    try {
+        const response = await fetch("/videos/replace/" + encodeURIComponent(id), {
+            method: "POST",
+            headers: { "Authorization": "Bearer " + token },
+            body: form
+        });
+        const result = await response.json();
+
+        if (!response.ok || !result.success) {
+            alert(result.error || "Video replacement failed.");
+            return;
+        }
+
+        alert("Video file replaced successfully. Other details were preserved.");
+        await loadVideos();
+    } catch (error) {
+        alert("Connection error: " + error.message);
+    }
+}
 
 async function updateVideo(id){
 

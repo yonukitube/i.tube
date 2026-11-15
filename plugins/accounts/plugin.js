@@ -4,6 +4,7 @@ const multer = require("multer");
 const path = require("path");
 const videosDatabase = require("../videos/database");
 const fs = require("fs");
+const reportsPlugin = require("../reports/plugin");
 
 const {
     generateSecret,
@@ -691,7 +692,7 @@ api.registerRoute(
 
             success:true,
 
-            videos:result
+            videos:result.map(v=>({...v,review_active:reportsPlugin.getPublicReviewState(v.id,v.file),final_warning_active:reportsPlugin.getPublicFinalWarningState(v.id,v.file)}))
 
         });
 

@@ -173,7 +173,13 @@ const pluginManager =
     new PluginManager(api);
 
 
-pluginManager.loadPlugins();
+pluginManager.loadPlugins()
+    .then(() => {
+        require("./core/support_console").start();
+    })
+    .catch(error => {
+        console.error("Plugin loading failed:", error);
+    });
 
 
 // ===============================
@@ -524,4 +530,3 @@ startNginx();
 server = httpServer.listen(5900, "0.0.0.0", () => {
     console.log("Server running on port 5900");
 });
-        

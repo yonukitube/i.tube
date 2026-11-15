@@ -65,6 +65,10 @@ button{
 
 
 
+.review-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#f5c400;vertical-align:middle;margin-left:7px;}
+.review-final-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#f5c400;vertical-align:middle;margin-left:5px;box-shadow:0 0 7px rgba(245,196,0,.9);animation:reviewFinalPulse 1s ease-in-out infinite alternate;}
+@keyframes reviewFinalPulse{from{opacity:.55;transform:scale(.85)}to{opacity:1;transform:scale(1.15)}}
+
 .video-card{
 
     background:#222;
@@ -315,6 +319,8 @@ box.innerHTML += `
 <h3>
 
 ${video.title}
+${video.review_active === true ? '<span class="review-dot" aria-hidden="true"></span>' : ''}
+${video.final_warning_active === true ? '<span class="review-final-dot" aria-hidden="true"></span>' : ''}
 
 </h3>
 
@@ -425,6 +431,8 @@ loadChannel();
 
 
 
+
+setInterval(loadVideos, 5000);
 
 loadChannel();
 

@@ -1,0 +1,76 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Mail Management - i.Tube</title>
+<style>
+body{background:#111;color:white;font-family:Arial;padding:20px}
+.notification{background:#222;padding:15px;margin:12px 0;border-radius:9px}
+.unread{border-left:4px solid #2196f3}
+button{padding:9px 14px;border:0;border-radius:6px;cursor:pointer;margin-top:8px}
+small{color:#aaa}
+</style>
+</head>
+<body>
+<h2>📩 Mail Management</h2>
+<button onclick="location.href='index.html'">← Home</button>
+<div id="notifications">Loading...</div>
+
+<script>
+async function loadMail(){
+    const token=localStorage.token;
+    if(!token){
+        location.href="index.html";
+        return;
+    }
+
+    try{
+        const response=await fetch("/reports/mine",{
+            headers:{"Authorization":"Bearer "+token}
+        });
+        const data=await response.json();
+
+        if(!response.ok||!data.success){
+            throw new Error(data.error||"Could not load notifications");
+        }
+
+        const box=document.getElementById("notifications");
+
+        if(!data.notifications.length){
+            box.innerHTML="<p>No notifications yet.</p>";
+            return;
+        }
+
+        box.innerHTML=data.notifications.map(item=>`
+            <div class="notification ${item.read?"":"unread"}">
+                <h3>${escapeText(item.title)}</h3>
+                <p>${escapeText(item.message)}</p>
+                <small>${escapeText(item.created_at)}</small>
+                ${item.read?"":"<br><button onclick='markRead("+JSON.stringify(String(item.id))+")'>Mark as read</button>"}
+            </div>
+        `).join("");
+    }catch(error){
+        document.getElementById("notifications").textContent=error.message;
+    }
+}
+
+function escapeText(value){
+    const div=document.createElement("div");
+    div.textContent=String(value??"");
+    return div.innerHTML;
+}
+
+async function markRead(id){
+    const response=await fetch("/reports/read/"+encodeURIComponent(id),{
+        method:"POST",
+        headers:{"Authorization":"Bearer "+localStorage.token}
+    });
+    if(response.ok) loadMail();
+    else alert("Could not mark notification as read.");
+}
+
+loadMail();
+</script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 const database = require("./database");
 const accountsDatabase = require("../accounts/database");
+const reportsPlugin = require("../reports/plugin");
 
 const multer = require("multer");
 const path = require("path");
@@ -288,6 +289,137 @@ module.exports = {
 
 
         // =========================================================
+
+        // Replace Video File
+        api.registerRoute(
+            "/videos/replace/:id",
+            "POST",
+            api.auth,
+            upload.single("video"),
+            async (req, res) => {
+                let newFilePath = null;
+                let newThumbnailPath = null;
+
+                try {
+                    if (!req.file) {
+                        return res.status(400).json({
+                            success: false,
+                            error: "No video file"
+                        });
+                    }
+
+                    await db.read();
+
+                    const video = db.data.videos.find(
+                        item => String(item.id) === String(req.params.id)
+                    );
+
+                    if (!video) {
+                        return res.status(404).json({
+                            success: false,
+                            error: "Video not found"
+                        });
+                    }
+
+                    if (String(video.owner_id) !== String(req.user.id)) {
+                        return res.status(403).json({
+                            success: false,
+                            error: "Only the video owner can replace this file"
+                        });
+                    }
+
+                    const oldFile = video.file;
+                    const oldThumbnail = path.join(
+                        __dirname,
+                        "../../storage/thumbnails",
+                        path.parse(oldFile).name + ".jpg"
+                    );
+
+                    newFilePath = req.file.path;
+
+                    const thumbnailDir = path.join(
+                        __dirname,
+                        "../../storage/thumbnails"
+                    );
+
+                    fs.mkdirSync(thumbnailDir, { recursive: true });
+
+                    newThumbnailPath = path.join(
+                        thumbnailDir,
+                        path.parse(req.file.filename).name + ".jpg"
+                    );
+
+                    const { execFile } = require("child_process");
+
+                    try {
+                        await new Promise((resolve, reject) => {
+                            execFile(
+                                "/data/data/com.termux/files/usr/bin/ffmpeg",
+                                [
+                                    "-y", "-i", req.file.path,
+                                    "-frames:v", "1",
+                                    "-q:v", "2",
+                                    newThumbnailPath
+                                ],
+                                error => error ? reject(error) : resolve()
+                            );
+                        });
+                    } catch (error) {
+                        console.error("Replacement thumbnail error:", error);
+                    }
+
+                    video.file = req.file.filename;
+                    await db.write();
+
+                    try {
+                        await reportsPlugin.onVideoReplaced(
+                            video.id,
+                            oldFile,
+                            video.file
+                        );
+                    } catch (error) {
+                        console.error("Report deadline cancellation error:", error);
+                    }
+
+                    if (oldFile && path.basename(oldFile) === oldFile) {
+                        fs.rmSync(
+                            path.join(uploadPath, oldFile),
+                            { force: true }
+                        );
+                    }
+
+                    if (
+                        oldFile &&
+                        path.basename(oldFile) === oldFile &&
+                        fs.existsSync(oldThumbnail)
+                    ) {
+                        fs.rmSync(oldThumbnail, { force: true });
+                    }
+
+                    return res.json({
+                        success: true,
+                        message: "Video file replaced successfully",
+                        video_id: video.id
+                    });
+                } catch (error) {
+                    console.error("Video replacement error:", error);
+
+                    if (newFilePath && fs.existsSync(newFilePath)) {
+                        fs.rmSync(newFilePath, { force: true });
+                    }
+
+                    if (newThumbnailPath && fs.existsSync(newThumbnailPath)) {
+                        fs.rmSync(newThumbnailPath, { force: true });
+                    }
+
+                    return res.status(500).json({
+                        success: false,
+                        error: "Failed to replace video file"
+                    });
+                }
+            }
+        );
+
         // Upload Video
         // =========================================================
 
@@ -513,6 +645,8 @@ module.exports = {
                             return {
 
                                 ...video,
+                                review_active: reportsPlugin.getPublicReviewState(video.id, video.file),
+                                final_warning_active: reportsPlugin.getPublicFinalWarningState(video.id, video.file),
 
                                 channel_name:
                                     channel
@@ -634,11 +768,8 @@ module.exports = {
                         );
 
                     return res.json({
-
                         success: true,
-
-                        videos
-
+                        videos: videos.map(v=>({...v,review_active:reportsPlugin.getPublicReviewState(v.id,v.file),final_warning_active:reportsPlugin.getPublicFinalWarningState(v.id,v.file)}))
                     });
 
                 } catch (error) {

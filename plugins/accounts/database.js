@@ -57,6 +57,23 @@ async function initDatabase(){
 
     db.data.tokens ||= [];
 
+    // Donation settings for existing and new users
+    for (const user of db.data.users) {
+
+        if (!user.donations) {
+
+            user.donations = {
+                enabled: false,
+                payment_provider: null,
+                payment_account_id: null,
+                country: null,
+                currency: null
+            };
+
+        }
+
+    }
+
 
 
     await db.write();

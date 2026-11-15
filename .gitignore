@@ -1,0 +1,29 @@
+.itube-stripe.env
+
+# Dependencies and runtime data
+node_modules/
+uploads/
+storage/
+backups/
+*.log
+
+# Secrets and certificates
+.env
+.env.*
+*.pem
+*.key
+*.p12
+*.pfx
+
+# Private runtime databases
+plugins/accounts/accounts.json
+plugins/accounts/database.json
+plugins/reports/reports.json
+plugins/videos/videos.json
+
+# Backups and temporary archives
+*.bak
+*.bak.*
+*.backup*
+*.zip
+__pycache__/

@@ -134,6 +134,9 @@ button{
 .video-card h3{
     margin-bottom:10px;
 }
+.review-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#f5c400;vertical-align:middle;margin-left:7px;}
+.review-final-dot{display:inline-block;width:9px;height:9px;border-radius:50%;background:#f5c400;vertical-align:middle;margin-left:5px;box-shadow:0 0 7px rgba(245,196,0,.9);animation:reviewFinalPulse 1s ease-in-out infinite alternate;}
+@keyframes reviewFinalPulse{from{opacity:.55;transform:scale(.85)}to{opacity:1;transform:scale(1.15)}}
 
 .video-card p{
     opacity:.85;
@@ -239,6 +242,32 @@ async function checkUser(){
             currentUser =
                 data.user;
 
+            let supportTeam = false;
+            let unreadReports = 0;
+
+            try {
+                const headers = {
+                    "Authorization": "Bearer " + token
+                };
+
+                const [capRes, mailRes] = await Promise.all([
+                    fetch("/reports/capabilities", { headers }),
+                    fetch("/reports/mine", { headers })
+                ]);
+
+                if (capRes.ok) {
+                    const capData = await capRes.json();
+                    supportTeam = capData.supportTeam === true;
+                }
+
+                if (mailRes.ok) {
+                    const mailData = await mailRes.json();
+                    unreadReports = Number(mailData.unread || 0);
+                }
+            } catch (error) {
+                console.log("Mail menu loading error:", error);
+            }
+
 
             document.getElementById(
                 "status"
@@ -273,6 +302,17 @@ onclick="location.href='edit-channel.html?id=${encodeURIComponent(
 Edit Channel
 </button>
 <button onclick="location.href='live.html'">🔴 Go Live</button>
+
+<button onclick="location.href='mail.html'">
+📩 Mail Management
+<span>${unreadReports ? "(" + unreadReports + ")" : ""}</span>
+</button>
+
+${
+    supportTeam
+    ? `<button onclick="location.href='report-management.html'">🚩 Report Management</button>`
+    : ''
+}
 
 <button
 class="logout"
@@ -422,6 +462,8 @@ async function loadVideos(){
 }
 
 
+setInterval(loadVideos, 5000);
+
 /* ===============================
    Render Video
 =============================== */
@@ -480,6 +522,8 @@ src="/videos/watch/${encodeURIComponent(
 ${escapeHtml(
     video.title || ""
 )}
+${video.review_active === true ? '<span class="review-dot" aria-hidden="true"></span>' : ''}
+${video.final_warning_active === true ? '<span class="review-final-dot" aria-hidden="true"></span>' : ''}
 </h3>
 
 
@@ -561,6 +605,12 @@ onclick="copyVideoLink(${videoId})">
 🔗 Copy Link
 </button>
 
+${
+    currentUser
+    ? `<button onclick="reportVideo(${videoId})">🚩 Report</button>`
+    : ''
+}
+
 `;
 
     box.appendChild(
@@ -569,6 +619,47 @@ onclick="copyVideoLink(${videoId})">
 
 }
 
+
+async function reportVideo(videoId) {
+    if (!currentUser || !localStorage.token) {
+        alert("Please sign in first.");
+        return;
+    }
+
+    const reason = prompt("Why are you reporting this video?");
+    if (reason === null) return;
+
+    if (!reason.trim() || reason.trim().length > 1000) {
+        alert("Please enter a reason between 1 and 1000 characters.");
+        return;
+    }
+
+    try {
+        const response = await fetch("/reports/create", {
+            method: "POST",
+            headers: {
+                "Content-Type": "application/json",
+                "Authorization": "Bearer " + localStorage.token
+            },
+            body: JSON.stringify({
+                video_id: videoId,
+                reason: reason.trim()
+            })
+        });
+
+        const data = await response.json();
+
+        if (!response.ok || !data.success) {
+            alert(data.error || "Could not submit report.");
+            return;
+        }
+
+        alert("Your report has been submitted.");
+    } catch (error) {
+        console.error("Report submission error:", error);
+        alert("Failed to submit report. Please try again.");
+    }
+}
 
 /* ===============================
    Search Videos

@@ -61,6 +61,51 @@ module.exports = {
                     });
                 }
 
+                // Allow only one live stream per account.
+                // End previous streams owned by this account first.
+                for (const [oldId, oldStream] of streams) {
+                    if (oldStream.ownerId !== String(req.user.id)) continue;
+
+                    api.io.to("live:" + oldId).emit("live-ended", {
+                        id: oldId,
+                        reason: "Replaced by a new live stream"
+                    });
+
+                    api.io.to("live:" + oldId).emit("stream-status", {
+                        id: oldId,
+                        live: false
+                    });
+
+                    // Disconnect the old host socket so its live session stops.
+                    if (oldStream.hostSocketId) {
+                        const oldHost = api.io.sockets.sockets.get(oldStream.hostSocketId);
+                        if (oldHost) {
+                            oldHost.emit("live-ended", {
+                                id: oldId,
+                                reason: "Replaced by a new live stream"
+                            });
+                            oldHost.leave("live:" + oldId);
+                            oldHost.data.role = null;
+                            oldHost.data.streamId = null;
+                        }
+                    }
+
+                    // Clear stream membership for viewers in the old room.
+                    const room = api.io.sockets.adapter.rooms.get("live:" + oldId);
+                    if (room) {
+                        for (const socketId of [...room]) {
+                            const member = api.io.sockets.sockets.get(socketId);
+                            if (member && member.data.streamId === oldId) {
+                                member.leave("live:" + oldId);
+                                member.data.role = null;
+                                member.data.streamId = null;
+                            }
+                        }
+                    }
+
+                    streams.delete(oldId);
+                }
+
                 const stream = {
                     id: crypto.randomUUID(),
                     ownerId: String(req.user.id),

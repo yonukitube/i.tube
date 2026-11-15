@@ -283,57 +283,64 @@ document.getElementById("videos");
 
 
 if(!data.success){
-
-box.innerHTML =
-"No videos";
-
-return;
-
+    console.warn("Channel videos refresh failed; keeping existing cards.");
+    return;
 }
 
+const videos = Array.isArray(data.videos) ? data.videos : [];
 
+const existingCards = new Map(
+    Array.from(
+        box.querySelectorAll(".video-card[data-video-id]")
+    ).map(card => [card.dataset.videoId, card])
+);
 
-box.innerHTML="";
+const incomingIds = new Set(
+    videos.map(video => String(video.id))
+);
 
+for (const [id, card] of existingCards) {
+    const player = card.querySelector("video");
+    const isPlaying = player && !player.paused && !player.ended;
 
+    if (!incomingIds.has(id) && !isPlaying) {
+        card.remove();
+    }
+}
 
-data.videos.forEach(video=>{
+if (videos.length === 0) {
+    if (!box.querySelector(".video-card")) {
+        box.textContent = "No videos";
+    }
+    return;
+}
 
+if (!box.querySelector(".video-card")) {
+    box.textContent = "";
+}
 
-box.innerHTML += `
+videos.forEach(video => {
+    if (existingCards.has(String(video.id))) {
+        return;
+    }
 
+    box.insertAdjacentHTML("beforeend", `
 
-<div class="video-card">
-
+<div class="video-card" data-video-id="${String(video.id)}">
 
 <video controls>
-
-
 <source src="/videos/watch/${video.file}">
-
-
 </video>
 
-
-
 <h3>
-
 ${video.title}
 ${video.review_active === true ? '<span class="review-dot" aria-hidden="true"></span>' : ''}
 ${video.final_warning_active === true ? '<span class="review-final-dot" aria-hidden="true"></span>' : ''}
-
 </h3>
 
-
-
 <p>
-
 ${video.description}
-
 </p>
-
-
-
 
 <button onclick="window.location.href='/comments.html?id=${encodeURIComponent(video.id)}'">
 💬 Comments
@@ -341,11 +348,7 @@ ${video.description}
 
 </div>
 
-
-`;
-
-
-
+`);
 });
 
 

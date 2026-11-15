@@ -425,25 +425,41 @@ async function loadVideos(){
             "Trending Videos";
 
 
-        box.innerHTML =
-            "";
+        const existingCards = new Map(
+            Array.from(
+                box.querySelectorAll(".video-card[data-video-id]")
+            ).map(card => [card.dataset.videoId, card])
+        );
 
+        const incomingIds = new Set(
+            normalVideos.map(video => String(video.id))
+        );
 
-        if(
-            normalVideos.length === 0
-        ){
+        for (const [id, card] of existingCards) {
+            const player = card.querySelector("video");
+            const isPlaying = player && !player.paused && !player.ended;
 
-            box.innerHTML =
-                "No videos yet";
-
-            return;
-
+            if (!incomingIds.has(id) && !isPlaying) {
+                card.remove();
+            }
         }
 
+        if (normalVideos.length === 0) {
+            if (!box.querySelector(".video-card")) {
+                box.textContent = "No videos yet";
+            }
+            return;
+        }
 
-        normalVideos.forEach(
-            renderVideo
-        );
+        if (!box.querySelector(".video-card")) {
+            box.textContent = "";
+        }
+
+        normalVideos.forEach(video => {
+            if (!existingCards.has(String(video.id))) {
+                renderVideo(video);
+            }
+        });
 
 
     }catch(error){
@@ -454,8 +470,7 @@ async function loadVideos(){
         );
 
 
-        box.innerHTML =
-            "Error loading videos";
+        // Keep existing video cards and playback during temporary errors.
 
     }
 
@@ -484,6 +499,8 @@ function renderVideo(video){
 
     div.className =
         "video-card";
+
+    div.dataset.videoId = String(video.id);
 
 
     const videoId =

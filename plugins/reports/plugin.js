@@ -346,7 +346,7 @@ module.exports = {
                         file_at_acceptance: video.file,
                         status: "active",
                         accepted_at: new Date().toISOString(),
-                        deadline: new Date(Date.now() + 10000).toISOString()
+                        deadline: new Date(Date.now() + 24 * 60 * 60 * 1000).toISOString()
                     };
 
                     reportsDB.data.enforcements.push(enforcement);
@@ -356,7 +356,7 @@ module.exports = {
 
                     const before=reportsDB.data.notifications.map(n=>n.id);
                     notify(video.owner_id,"Report Accepted — "+video.title,
-                        "Your video has been reported and accepted for review. You have 10 seconds to replace its file (test mode).",{video_id:video.id});
+                        "Your video has been reported and accepted for review. You have 24 hours to replace its file.",{video_id:video.id});
                     rememberUndo(report,"accept",video,null,enforcement,reportsDB.data.notifications.filter(n=>!before.includes(n.id)).map(n=>n.id));
                 } else if (action === "delete_immediately") {
                     if (!video) {

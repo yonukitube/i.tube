@@ -1,27 +1,30 @@
-.itube-stripe.env
-
-# Dependencies and runtime data
+# Dependencies
 node_modules/
-uploads/
-storage/
-backups/
-*.log
 
-# Secrets and certificates
+# Build output
+dist/
+.output/
+.nitro/
+.vinxi/
+.tanstack/
+
+# Environment and secrets
 .env
 .env.*
+!.env.example
+.itube-stripe.env
 *.pem
 *.key
 *.p12
 *.pfx
 
-# Private runtime databases
-plugins/accounts/accounts.json
-plugins/accounts/database.json
-plugins/reports/reports.json
-plugins/videos/videos.json
+# Runtime data
+uploads/
+storage/
+backups/
+*.log
 
-# Backups and temporary archives
+# Temporary files and archives
 *.bak
 *.bak.*
 *.backup*

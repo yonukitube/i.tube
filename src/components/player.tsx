@@ -6,6 +6,8 @@ import {
   Play,
   RectangleHorizontal,
   Settings,
+  SkipBack,
+  SkipForward,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -26,6 +28,10 @@ type PlayerProps = {
   onEndedAdvance: () => void;
   theater: boolean;
   onTheater: () => void;
+  onPrevCreator?: () => void;
+  onNextCreator?: () => void;
+  hasPrevCreator?: boolean;
+  hasNextCreator?: boolean;
 };
 
 export function Player({
@@ -37,11 +43,18 @@ export function Player({
   onEndedAdvance,
   theater,
   onTheater,
+  onPrevCreator,
+  onNextCreator,
+  hasPrevCreator,
+  hasNextCreator,
 }: PlayerProps) {
   const { t } = useI18n();
   const boxRef = useRef<HTMLDivElement>(null);
   const mediaRef = useRef<HTMLVideoElement>(null);
   const hideTimer = useRef<number>(0);
+  const longPressTimer = useRef<number>(0);
+  const lastTap = useRef<{ t: number; x: number }>({ t: 0, x: 0 });
+  const holdRate = useRef(1);
   const [playing, setPlaying] = useState(false);
   const [time, setTime] = useState(0);
   const [duration, setDuration] = useState(video.duration);
@@ -56,13 +69,16 @@ export function Player({
   const [countdown, setCountdown] = useState(6);
   const [fs, setFs] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  const [boosting, setBoosting] = useState(false);
   const [hydrated, setHydrated] = useState(() => useLibrary.persist.hasHydrated());
   const sought = useRef(false);
   const startRef = useRef(startAt);
+  const autoStarted = useRef(false);
   startRef.current = startAt;
 
   useEffect(() => {
     sought.current = false;
+    autoStarted.current = false;
   }, [video.id, attempt]);
 
   useEffect(() => {
@@ -119,6 +135,10 @@ export function Player({
       if (at > 4 && at < media.duration * 0.9) media.currentTime = at;
       sought.current = true;
       setDuration(media.duration);
+      if (!autoStarted.current) {
+        autoStarted.current = true;
+        void media.play().catch(() => undefined);
+      }
     };
     apply();
     media.addEventListener("loadedmetadata", apply);
@@ -153,9 +173,9 @@ export function Player({
         event.preventDefault();
         void toggle();
       } else if (event.key === "ArrowRight") {
-        media.currentTime = Math.min(duration, media.currentTime + 5);
+        media.currentTime = Math.min(duration, media.currentTime + 10);
       } else if (event.key === "ArrowLeft") {
-        media.currentTime = Math.max(0, media.currentTime - 5);
+        media.currentTime = Math.max(0, media.currentTime - 10);
       } else if (event.key === "f") {
         void toggleFs();
       } else if (event.key === "m") {
@@ -180,8 +200,34 @@ export function Player({
 
   useEffect(() => {
     const media = mediaRef.current;
-    if (media) media.playbackRate = rate;
-  }, [rate]);
+    if (media && !boosting) media.playbackRate = rate;
+  }, [rate, boosting]);
+
+  useEffect(() => {
+    const onFsChange = () => {
+      const active = Boolean(document.fullscreenElement);
+      setFs(active);
+      if (active) {
+        try {
+          // Prefer landscape when entering fullscreen on mobile.
+          const orientation = screen.orientation as ScreenOrientation & {
+            lock?: (mode: string) => Promise<void>;
+          };
+          void orientation.lock?.("landscape").catch(() => undefined);
+        } catch {
+          // not supported
+        }
+      } else {
+        try {
+          screen.orientation?.unlock?.();
+        } catch {
+          // not supported
+        }
+      }
+    };
+    document.addEventListener("fullscreenchange", onFsChange);
+    return () => document.removeEventListener("fullscreenchange", onFsChange);
+  }, []);
 
   function reveal() {
     setControls(true);
@@ -222,6 +268,68 @@ export function Player({
     setTime(media.currentTime);
   }
 
+  function seekBy(seconds: number) {
+    const media = mediaRef.current;
+    if (!media) return;
+    media.currentTime = Math.min(duration, Math.max(0, media.currentTime + seconds));
+    setTime(media.currentTime);
+    reveal();
+  }
+
+  function handleVideoPointerDown(event: React.PointerEvent) {
+    if (event.button !== 0) return;
+    const media = mediaRef.current;
+    if (!media) return;
+    holdRate.current = media.playbackRate;
+    longPressTimer.current = window.setTimeout(() => {
+      media.playbackRate = 2;
+      setBoosting(true);
+      setControls(true);
+    }, 400);
+  }
+
+  function handleVideoPointerUp(event: React.PointerEvent) {
+    window.clearTimeout(longPressTimer.current);
+    const media = mediaRef.current;
+    if (boosting && media) {
+      media.playbackRate = holdRate.current || rate;
+      setBoosting(false);
+      return;
+    }
+    const now = Date.now();
+    const x = event.clientX;
+    const box = boxRef.current?.getBoundingClientRect();
+    const mid = box ? box.left + box.width / 2 : 0;
+    if (now - lastTap.current.t < 320 && Math.abs(x - lastTap.current.x) < 40) {
+      // double tap
+      if (x >= mid) seekBy(10);
+      else seekBy(-10);
+      lastTap.current = { t: 0, x: 0 };
+      return;
+    }
+    lastTap.current = { t: now, x };
+    // single tap: toggle controls visibility (and play if not started)
+    if (!playing && media?.paused) {
+      void toggle();
+      setControls(true);
+    } else {
+      setControls((v) => !v);
+      if (!controls && playing) {
+        window.clearTimeout(hideTimer.current);
+        hideTimer.current = window.setTimeout(() => setControls(false), 2400);
+      }
+    }
+  }
+
+  function handleVideoPointerCancel() {
+    window.clearTimeout(longPressTimer.current);
+    const media = mediaRef.current;
+    if (boosting && media) {
+      media.playbackRate = holdRate.current || rate;
+      setBoosting(false);
+    }
+  }
+
   const played = duration ? (time / duration) * 100 : 0;
   const buff = duration ? Math.min(100, (buffered / duration) * 100) : 0;
 
@@ -236,13 +344,21 @@ export function Player({
       <video
         key={`${video.id}-${attempt}`}
         ref={mediaRef}
-        className="h-full w-full"
+        className="h-full w-full touch-none select-none"
         poster={video.thumb || undefined}
         src={video.src}
         playsInline
         preload="metadata"
-        onClick={() => void toggle()}
+        onPointerDown={handleVideoPointerDown}
+        onPointerUp={handleVideoPointerUp}
+        onPointerCancel={handleVideoPointerCancel}
+        onPointerLeave={handleVideoPointerCancel}
       />
+      {boosting ? (
+        <div className="pointer-events-none absolute inset-0 grid place-items-center">
+          <span className="rounded-full bg-black/60 px-4 py-2 text-sm font-medium text-fg">2x</span>
+        </div>
+      ) : null}
       {error ? (
         <div className="absolute inset-0 grid place-items-center bg-black/80 p-6 text-center">
           <div>
@@ -257,7 +373,7 @@ export function Player({
           </div>
         </div>
       ) : null}
-      {!playing && !error && !ended ? (
+      {!playing && !error && !ended && controls ? (
         <button
           type="button"
           aria-label="Play"
@@ -303,7 +419,7 @@ export function Player({
       ) : null}
       <div
         className={`absolute inset-x-0 bottom-0 bg-gradient-to-t from-black/80 to-transparent px-3 pb-2 pt-10 transition-opacity ${
-          controls || !playing ? "opacity-100" : "opacity-0"
+          controls || !playing ? "opacity-100" : "opacity-0 pointer-events-none"
         }`}
       >
         <div
@@ -324,6 +440,16 @@ export function Player({
           <IconButton label={playing ? "Pause" : "Play"} onClick={() => void toggle()}>
             {playing ? <Pause className="size-5 fill-current" /> : <Play className="size-5 fill-current" />}
           </IconButton>
+          {onPrevCreator ? (
+            <IconButton label={t.previous} onClick={onPrevCreator} disabled={!hasPrevCreator}>
+              <SkipBack className="size-5" />
+            </IconButton>
+          ) : null}
+          {onNextCreator ? (
+            <IconButton label={t.nextVideo} onClick={onNextCreator} disabled={!hasNextCreator}>
+              <SkipForward className="size-5" />
+            </IconButton>
+          ) : null}
           <IconButton label={muted || volume === 0 ? "Unmute" : "Mute"} onClick={() => setMuted((value) => !value)}>
             {muted || volume === 0 ? <VolumeX className="size-5" /> : <Volume2 className="size-5" />}
           </IconButton>
@@ -402,16 +528,19 @@ function IconButton({
   children,
   label,
   onClick,
+  disabled,
 }: {
   children: ReactNode;
   label: string;
   onClick: () => void;
+  disabled?: boolean;
 }) {
   return (
     <button
       type="button"
       aria-label={label}
-      className="grid size-11 place-items-center rounded-full hover:bg-white/15"
+      disabled={disabled}
+      className="grid size-11 place-items-center rounded-full hover:bg-white/15 disabled:opacity-30"
       onClick={onClick}
     >
       {children}

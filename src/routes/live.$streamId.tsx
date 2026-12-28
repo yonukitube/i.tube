@@ -84,10 +84,19 @@ function Stream({ id }: { id: string }) {
     setError("");
     let media: MediaStream;
     try {
-      media =
-        info.mode === "screen"
-          ? await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true })
-          : await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      if (info.mode === "screen") {
+        if (!navigator.mediaDevices?.getDisplayMedia) {
+          return setError(t.mediaError);
+        }
+        // Prefer video+audio; some browsers reject audio with display media.
+        try {
+          media = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
+        } catch {
+          media = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
+        }
+      } else {
+        media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
+      }
     } catch {
       return setError(t.mediaError);
     }

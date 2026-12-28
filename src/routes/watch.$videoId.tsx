@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Flag, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
-import { Comments } from "@/components/comments";
+import { useCallback, useEffect, useMemo, useState } from "react";
+import { CommentBar, Comments } from "@/components/comments";
 import { OwnerControls } from "@/components/owner-controls";
 import { Player } from "@/components/player";
 import { Shell } from "@/components/shell";
@@ -41,10 +41,25 @@ function WatchPage() {
   const [openDesc, setOpenDesc] = useState(false);
   const [notice, setNotice] = useState("");
   const [autoplay, setAutoplay] = useState(true);
+  const [commentsOpen, setCommentsOpen] = useState(false);
+  const [commentRefresh, setCommentRefresh] = useState(0);
+
+  const creatorVideos = useMemo(() => {
+    if (!video) return [];
+    return videos
+      .filter((item) => item.channelId === video.channelId && !item.short)
+      .sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime());
+  }, [videos, video]);
+  const creatorIndex = creatorVideos.findIndex((item) => item.id === videoId);
+  const prevCreator = creatorIndex > 0 ? creatorVideos[creatorIndex - 1] : undefined;
+  const nextCreator =
+    creatorIndex >= 0 && creatorIndex < creatorVideos.length - 1 ? creatorVideos[creatorIndex + 1] : undefined;
 
   useEffect(() => {
     setOpenDesc(false);
     setNotice("");
+    setCommentsOpen(false);
+    setCommentRefresh(0);
     return () => setTheater(false);
   }, [videoId, setTheater]);
 
@@ -92,6 +107,18 @@ function WatchPage() {
               }}
               theater={theater}
               onTheater={() => setTheater(!theater)}
+              onPrevCreator={
+                prevCreator
+                  ? () => void navigate({ to: "/watch/$videoId", params: { videoId: prevCreator.id } })
+                  : undefined
+              }
+              onNextCreator={
+                nextCreator
+                  ? () => void navigate({ to: "/watch/$videoId", params: { videoId: nextCreator.id } })
+                  : undefined
+              }
+              hasPrevCreator={Boolean(prevCreator)}
+              hasNextCreator={Boolean(nextCreator)}
             />
           </div>
           <h1 className="mt-3 text-start text-xl font-medium leading-snug text-balance">{title}</h1>
@@ -171,9 +198,22 @@ function WatchPage() {
               {openDesc ? t.less : t.more}
             </button>
           </section>
-          <section className="mt-6">
-            <Comments videoId={video.id} />
-          </section>
+          <CommentBar
+            videoId={video.id}
+            refreshKey={commentRefresh}
+            onOpen={() => setCommentsOpen(true)}
+          />
+          {commentsOpen ? (
+            <Comments
+              videoId={video.id}
+              open
+              onClose={() => {
+                setCommentsOpen(false);
+                setCommentRefresh((n) => n + 1);
+              }}
+              onChange={() => setCommentRefresh((n) => n + 1)}
+            />
+          ) : null}
         </div>
         <aside className={theater ? "xl:max-w-xl" : ""}>
           <h2 className="mb-2 text-sm font-medium">{t.related}</h2>

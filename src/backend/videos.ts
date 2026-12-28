@@ -141,3 +141,71 @@ export async function updateChannel(request: Request) {
   if (avatar !== old) await removeFile(old);
   return json({ ok: true });
 }
+
+type CommentRow = {
+  id: string;
+  video_id: string;
+  user_id: string;
+  name: string;
+  text: string;
+  created_at: number;
+};
+
+export function listComments(videoId: string) {
+  const video = get("select id from videos where id = ? and visibility = 'public'", videoId)
+    ?? get("select id from videos where id = ?", videoId);
+  if (!video) throw new HttpError(404, "not_found");
+  const rows = all<CommentRow>(
+    "select * from comments where video_id = ? order by created_at desc limit 200",
+    videoId,
+  );
+  return json({
+    comments: rows.map((row) => ({
+      id: row.id,
+      videoId: row.video_id,
+      userId: row.user_id,
+      name: row.name,
+      text: row.text,
+      at: row.created_at,
+    })),
+  });
+}
+
+export async function addComment(request: Request, videoId: string) {
+  const user = requireUser(request);
+  limit(`comment:${user.id}`, 30, 60_000);
+  const video = get<{ id: string; visibility: string; user_id: string }>(
+    "select id, visibility, user_id from videos where id = ?",
+    videoId,
+  );
+  if (!video) throw new HttpError(404, "not_found");
+  if (video.visibility !== "public" && video.user_id !== user.id) throw new HttpError(404, "not_found");
+  const input = await body(request);
+  const message = text(input.text, 400);
+  if (!message) throw new HttpError(400, "bad_request");
+  const channel = get<{ name: string }>("select name from channels where user_id = ?", user.id);
+  const name = channel?.name || user.username;
+  const id = newId();
+  const at = Date.now();
+  run(
+    "insert into comments (id, video_id, user_id, name, text, created_at) values (?, ?, ?, ?, ?, ?)",
+    id,
+    videoId,
+    user.id,
+    name,
+    message,
+    at,
+  );
+  return json({
+    comment: { id, videoId, userId: user.id, name, text: message, at },
+  });
+}
+
+export function deleteComment(request: Request, commentId: string) {
+  const user = requireUser(request);
+  const row = get<CommentRow>("select * from comments where id = ?", commentId);
+  if (!row) throw new HttpError(404, "not_found");
+  if (row.user_id !== user.id) throw new HttpError(403, "not_allowed");
+  run("delete from comments where id = ?", commentId);
+  return json({ ok: true });
+}

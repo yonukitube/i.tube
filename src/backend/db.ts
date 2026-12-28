@@ -37,6 +37,15 @@ create table if not exists videos (
   thumb text, duration integer not null default 0, views integer not null default 0,
   created_at integer not null
 );
+create table if not exists comments (
+  id text primary key,
+  video_id text not null references videos(id) on delete cascade,
+  user_id text not null references users(id) on delete cascade,
+  name text not null,
+  text text not null,
+  created_at integer not null
+);
+create index if not exists comments_video_idx on comments(video_id, created_at desc);
 `;
 
 const holder = globalThis as typeof globalThis & { __itubeDb__?: DatabaseSync };

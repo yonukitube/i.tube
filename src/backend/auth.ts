@@ -43,7 +43,12 @@ function readCookie(request: Request) {
 function cookie(request: Request, value: string, maxAge: number) {
   const secure =
     request.headers.get("x-forwarded-proto") === "https" || new URL(request.url).protocol === "https:";
-  return `${COOKIE}=${value}; Path=/; HttpOnly; SameSite=Lax; Max-Age=${maxAge}${secure ? "; Secure" : ""}`;
+  // The app can run inside a cross-site preview iframe. Lax cookies are omitted
+  // from those POST requests, making comment submission look like a server error.
+  // CHIPS keeps the session partitioned to this embedded top-level site.
+  const sameSite = secure ? "SameSite=None" : "SameSite=Lax";
+  const partitioned = secure ? "; Partitioned" : "";
+  return `${COOKIE}=${value}; Path=/; HttpOnly; ${sameSite}; Max-Age=${maxAge}${secure ? "; Secure" : ""}${partitioned}`;
 }
 
 function issue(userId: string, kind: "session" | "ticket", ms: number) {

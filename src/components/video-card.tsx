@@ -69,6 +69,62 @@ export function VideoCard({ video }: { video: Video }) {
   );
 }
 
+export function ShortCard({ video }: { video: Video }) {
+  const { t } = useI18n();
+  const [broken, setBroken] = useState(false);
+  return (
+    <article>
+      <Link to="/shorts" search={{ v: video.id }} className="group block rounded-md focus-visible:outline-offset-4">
+        <div className="relative aspect-square overflow-hidden rounded-lg bg-elevated">
+          {broken || !video.thumb ? (
+            <div className="grid h-full place-items-center px-1 text-center text-[10px] leading-tight text-muted">{video.title}</div>
+          ) : (
+            <img src={video.thumb} alt="" className="thumb-media h-full w-full object-cover" onError={() => setBroken(true)} />
+          )}
+          <span className="absolute start-1 top-1 rounded-sm bg-accent px-1 py-0.5 text-[10px] font-medium text-accent-fg">{t.short}</span>
+          {video.visibility === "private" ? (
+            <span className="absolute end-1 top-1 rounded-sm bg-black/80 px-1 py-0.5 text-[10px] font-medium">{t.privateBadge}</span>
+          ) : null}
+          <span className="absolute bottom-1 end-1 rounded-sm bg-black/80 px-1 py-0.5 text-[10px] font-medium tabular-nums">
+            {formatDuration(video.duration)}
+          </span>
+        </div>
+        <h3 className="mt-1 line-clamp-2 text-start text-[11px] font-medium leading-snug">{video.title}</h3>
+      </Link>
+    </article>
+  );
+}
+
+export function FeedGrids({ videos, longTitle }: { videos: Video[]; longTitle?: string }) {
+  const { t } = useI18n();
+  const shorts = videos.filter((video) => video.short);
+  const longs = videos.filter((video) => !video.short);
+  return (
+    <>
+      {shorts.length ? (
+        <section className="mb-8">
+          <h2 className="mb-3 text-base font-medium">{t.shorts}</h2>
+          <div className="grid max-w-3xl grid-cols-4 gap-2">
+            {shorts.map((video) => (
+              <ShortCard key={video.id} video={video} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+      {longs.length ? (
+        <section>
+          {longTitle ? <h2 className="mb-4 text-lg font-medium">{longTitle}</h2> : null}
+          <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+            {longs.map((video) => (
+              <VideoCard key={video.id} video={video} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+    </>
+  );
+}
+
 export function RelatedRow({ video }: { video: Video }) {
   const { lang, t } = useI18n();
   const channel = useChannel(video.channelId);

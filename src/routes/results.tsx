@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { searchVideos } from "@/data/catalog";
 import { Shell } from "@/components/shell";
-import { Avatar, RelatedRow } from "@/components/video-card";
+import { Avatar, RelatedRow, ShortCard } from "@/components/video-card";
 import { formatCount } from "@/lib/format";
 import { useI18n } from "@/lib/i18n";
 import { useSite } from "@/lib/site-store";
@@ -56,11 +56,22 @@ function ResultsPage() {
             </ul>
           </section>
         ) : null}
-        <section className="mt-4 flex flex-col gap-3">
+        <section className="mt-4">
           {videos.length === 0 ? <p className="py-10 text-muted">{t.emptySearch}</p> : null}
-          {videos.map((video) => (
-            <RelatedRow key={video.id} video={video} />
-          ))}
+          {videos.some((video) => video.short) ? (
+            <div className="mb-6 grid max-w-3xl grid-cols-4 gap-2">
+              {videos.filter((video) => video.short).map((video) => (
+                <ShortCard key={video.id} video={video} />
+              ))}
+            </div>
+          ) : null}
+          <div className="flex flex-col gap-3">
+            {videos
+              .filter((video) => !video.short)
+              .map((video) => (
+                <RelatedRow key={video.id} video={video} />
+              ))}
+          </div>
         </section>
       </div>
     </Shell>

@@ -1,7 +1,7 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
-import { Flag, Share2, ThumbsDown, ThumbsUp } from "lucide-react";
-import { useCallback, useEffect, useMemo, useState } from "react";
-import { CommentBar, Comments } from "@/components/comments";
+import { Flag, MessageSquare, Share2, ThumbsDown, ThumbsUp, X } from "lucide-react";
+import { useCallback, useEffect, useState } from "react";
+import { Comments, useVideoComments } from "@/components/comments";
 import { OwnerControls } from "@/components/owner-controls";
 import { Player } from "@/components/player";
 import { Shell } from "@/components/shell";
@@ -42,24 +42,12 @@ function WatchPage() {
   const [notice, setNotice] = useState("");
   const [autoplay, setAutoplay] = useState(true);
   const [commentsOpen, setCommentsOpen] = useState(false);
-  const [commentRefresh, setCommentRefresh] = useState(0);
-
-  const creatorVideos = useMemo(() => {
-    if (!video) return [];
-    return videos
-      .filter((item) => item.channelId === video.channelId && !item.short)
-      .sort((a, b) => new Date(b.published).getTime() - new Date(a.published).getTime());
-  }, [videos, video]);
-  const creatorIndex = creatorVideos.findIndex((item) => item.id === videoId);
-  const prevCreator = creatorIndex > 0 ? creatorVideos[creatorIndex - 1] : undefined;
-  const nextCreator =
-    creatorIndex >= 0 && creatorIndex < creatorVideos.length - 1 ? creatorVideos[creatorIndex + 1] : undefined;
+  const thread = useVideoComments(videoId);
 
   useEffect(() => {
     setOpenDesc(false);
     setNotice("");
     setCommentsOpen(false);
-    setCommentRefresh(0);
     return () => setTheater(false);
   }, [videoId, setTheater]);
 
@@ -85,11 +73,19 @@ function WatchPage() {
     );
   }
 
-  const related = relatedVideos(videos, video);
-  const next = related[0];
+  const related = relatedVideos(videos, video).filter((item) => !item.short);
+  const playlist = videos
+    .filter((item) => item.channelId === video.channelId && (video.short ? item.short : !item.short))
+    .sort((a, b) => +new Date(b.published) - +new Date(a.published));
+  const at = playlist.findIndex((item) => item.id === video.id);
+  const creatorPrev = at > 0 ? playlist[at - 1] : undefined;
+  const creatorNext = at >= 0 && at < playlist.length - 1 ? playlist[at + 1] : undefined;
+  const next = creatorNext ?? related[0];
   const subscribed = subs.includes(channel.id);
   const title = video.title;
   const description = video.description;
+  const latest = thread.comments[0];
+  const go = (id: string) => void navigate({ to: "/watch/$videoId", params: { videoId: id } });
 
   return (
     <Shell>
@@ -103,22 +99,12 @@ function WatchPage() {
               onAutoplayNext={setAutoplay}
               onProgress={onProgress}
               onEndedAdvance={() => {
-                if (next) void navigate({ to: "/watch/$videoId", params: { videoId: next.id } });
+                if (next) go(next.id);
               }}
               theater={theater}
               onTheater={() => setTheater(!theater)}
-              onPrevCreator={
-                prevCreator
-                  ? () => void navigate({ to: "/watch/$videoId", params: { videoId: prevCreator.id } })
-                  : undefined
-              }
-              onNextCreator={
-                nextCreator
-                  ? () => void navigate({ to: "/watch/$videoId", params: { videoId: nextCreator.id } })
-                  : undefined
-              }
-              hasPrevCreator={Boolean(prevCreator)}
-              hasNextCreator={Boolean(nextCreator)}
+              onPrev={creatorPrev ? () => go(creatorPrev.id) : undefined}
+              onNext={creatorNext ? () => go(creatorNext.id) : undefined}
             />
           </div>
           <h1 className="mt-3 text-start text-xl font-medium leading-snug text-balance">{title}</h1>
@@ -198,21 +184,40 @@ function WatchPage() {
               {openDesc ? t.less : t.more}
             </button>
           </section>
-          <CommentBar
-            videoId={video.id}
-            refreshKey={commentRefresh}
-            onOpen={() => setCommentsOpen(true)}
-          />
+          <button
+            type="button"
+            className="mt-4 flex w-full items-center gap-3 rounded-xl bg-elevated px-3 py-3 text-start"
+            onClick={() => setCommentsOpen(true)}
+          >
+            <MessageSquare className="size-5 shrink-0 text-muted" />
+            <span className="min-w-0 flex-1">
+              <span className="block text-xs text-muted">{t.latestComment}</span>
+              <span className="block truncate text-sm">
+                {latest ? (
+                  <>
+                    <span className="font-medium">{latest.name}</span>
+                    <span className="text-muted"> · </span>
+                    {latest.text}
+                  </>
+                ) : (
+                  t.commentBarEmpty
+                )}
+              </span>
+            </span>
+            <span className="tabular-nums text-xs text-muted">{thread.comments.length}</span>
+          </button>
           {commentsOpen ? (
-            <Comments
-              videoId={video.id}
-              open
-              onClose={() => {
-                setCommentsOpen(false);
-                setCommentRefresh((n) => n + 1);
-              }}
-              onChange={() => setCommentRefresh((n) => n + 1)}
-            />
+            <div className="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" onClick={() => setCommentsOpen(false)}>
+              <div
+                className="max-h-[85dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl bg-bg p-4 shadow-lg sm:rounded-2xl"
+                onClick={(event) => event.stopPropagation()}
+              >
+                <button type="button" className="float-end grid size-9 place-items-center" aria-label={t.close} onClick={() => setCommentsOpen(false)}>
+                  <X className="size-5" />
+                </button>
+                <Comments videoId={video.id} />
+              </div>
+            </div>
           ) : null}
         </div>
         <aside className={theater ? "xl:max-w-xl" : ""}>

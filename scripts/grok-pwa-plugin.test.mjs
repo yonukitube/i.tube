@@ -6,9 +6,9 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 import {
   appNameFromHost,
-  createHeadInjector,
+  createHeadInjector as createHeadInjectorImpl,
   grokXCreatorHeadTags,
-  injectGrokPwaHead,
+  injectGrokPwaHead as injectGrokPwaHeadImpl,
   isDocumentPath,
   isInstallQuery,
   publicAppHost,
@@ -20,6 +20,23 @@ import {
 import { renderInstallPage } from "./grok-pwa-plugin.mjs";
 
 const TEMPLATE_ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+
+// Keep ordinary tests independent from the real site's site.json and public assets.
+const ISOLATED_TEST_ROOT = mkdtempSync(join(tmpdir(), "grok-pwa-tests-"));
+
+function injectGrokPwaHead(html, ctx = {}) {
+  return injectGrokPwaHeadImpl(html, {
+    ...ctx,
+    cwd: ctx.cwd ?? ISOLATED_TEST_ROOT,
+  });
+}
+
+function createHeadInjector(ctx = {}) {
+  return createHeadInjectorImpl({
+    ...ctx,
+    cwd: ctx.cwd ?? ISOLATED_TEST_ROOT,
+  });
+}
 
 test("injects before </head>", () => {
   const out = injectGrokPwaHead("<html><head><title>x</title></head><body></body></html>");
@@ -429,9 +446,9 @@ test("is idempotent", () => {
   assert.equal(once, twice);
 });
 
-test("uses the app name in the injected title tag", () => {
+test("uses i.tube as the default shortcut name on local hosts", () => {
   const out = injectGrokPwaHead("<html><head></head></html>", { appName: "Wild Race" });
-  assert.match(out, /apple-mobile-web-app-title" content="Wild Race"/);
+  assert.match(out, /apple-mobile-web-app-title" content="i.tube"/);
 });
 
 test("streaming injector handles </head> split across chunks", () => {
@@ -484,14 +501,14 @@ test("strips install params from the app link", () => {
 });
 
 test("names the install page from host slug", () => {
-  assert.equal(appNameFromHost("localhost:8080"), "Grok App");
-  assert.equal(appNameFromHost("172.17.154.217:8080"), "Grok App");
+  assert.equal(appNameFromHost("localhost:8080"), "i.tube");
+  assert.equal(appNameFromHost("172.17.154.217:8080"), "i.tube");
   assert.equal(appNameFromHost("wild-race.grok.me"), "Wild Race");
 });
 
 test("rejects hosts that are not plain slugs", () => {
-  assert.equal(appNameFromHost("<script>alert(1)</script>"), "Grok App");
-  assert.equal(appNameFromHost('"><img src=x onerror=1>.grok.me'), "Grok App");
+  assert.equal(appNameFromHost("<script>alert(1)</script>"), "i.tube");
+  assert.equal(appNameFromHost('"><img src=x onerror=1>.grok.me'), "i.tube");
 });
 
 test("renders install page markup", () => {

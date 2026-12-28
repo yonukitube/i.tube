@@ -57,6 +57,7 @@ function LivePage() {
               <option value="camera">{t.camera}</option>
               <option value="screen">{t.screen}</option>
             </select>
+            {mode === "screen" ? <p className="text-xs leading-relaxed text-muted">{t.screenHint}</p> : null}
             {error ? <p className="text-sm text-accent">{error}</p> : null}
             <button type="submit" className={primary}>{t.next}</button>
           </form>

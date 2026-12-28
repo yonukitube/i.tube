@@ -1,5 +1,5 @@
 export class ApiError extends Error {
-  constructor(readonly code: string) {
+  constructor(readonly code: string, readonly status?: number) {
     super(code);
   }
 }
@@ -9,6 +9,7 @@ export async function api<T = { ok: true }>(method: string, path: string, data?:
   try {
     response = await fetch(`/api/${path}`, {
       method,
+      credentials: "include",
       headers: { "x-itube": "1", ...(data ? { "content-type": "application/json" } : {}) },
       body: data ? JSON.stringify(data) : undefined,
       keepalive: path.endsWith("/end"),
@@ -17,7 +18,7 @@ export async function api<T = { ok: true }>(method: string, path: string, data?:
     throw new ApiError("network");
   }
   const result = (await response.json().catch(() => ({}))) as T & { error?: string };
-  if (!response.ok) throw new ApiError(result.error ?? "server");
+  if (!response.ok) throw new ApiError(result.error ?? "server", response.status);
   return result;
 }
 

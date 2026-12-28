@@ -2,7 +2,7 @@ import { Link, createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { field, Modal, primary, secondary } from "@/components/modal";
 import { Shell } from "@/components/shell";
-import { Avatar, VideoCard } from "@/components/video-card";
+import { Avatar, FeedGrids } from "@/components/video-card";
 import type { Channel } from "@/data/catalog";
 import { api, uploadFile } from "@/lib/api";
 import { formatCount } from "@/lib/format";
@@ -62,11 +62,7 @@ function ChannelPage() {
         </div>
         <p className="mt-4 max-w-3xl whitespace-pre-wrap text-sm leading-relaxed text-pretty text-muted">{channel.about}</p>
         <h2 className="mb-4 mt-8 text-lg font-medium">{t.videos}</h2>
-        <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 xl:grid-cols-3">
-          {videos.map((video) => (
-            <VideoCard key={video.id} video={video} />
-          ))}
-        </div>
+        <FeedGrids videos={videos} />
         <Link to="/" search={{ cat: "all" }} className="mt-8 inline-block text-sm text-muted hover:text-fg">
           {t.back}
         </Link>

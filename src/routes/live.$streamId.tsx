@@ -7,6 +7,43 @@ import { errorText, useI18n } from "@/lib/i18n";
 import { hostStream, watchStream, type ChatLine, type LiveState } from "@/lib/live";
 import { useSite } from "@/lib/site-store";
 
+function captureError(t: ReturnType<typeof useI18n>["t"], mode: "camera" | "screen", problem: unknown) {
+  const name = problem instanceof DOMException ? problem.name : problem instanceof Error ? problem.name : "";
+  const message = problem instanceof Error ? problem.message : "";
+  const insecure = !window.isSecureContext || name === "SecurityError" || /secure context|https|localhost/i.test(message);
+  if (mode === "camera") {
+    if (name === "NotAllowedError") return t.screenDenied;
+    return insecure ? t.screenInsecure : t.mediaError;
+  }
+  if (insecure) return t.screenInsecure;
+  if (name === "NotAllowedError" || name === "AbortError") return t.screenDenied;
+  if (name === "NotSupportedError" || name === "TypeError" || !navigator.mediaDevices?.getDisplayMedia) return t.screenUnsupported;
+  return t.screenUnsupported;
+}
+
+async function capture(mode: "camera" | "screen") {
+  const devices = navigator.mediaDevices;
+  if (!devices) throw new DOMException("mediaDevices missing", "NotSupportedError");
+  if (mode === "camera") {
+    return devices.getUserMedia({ video: { facingMode: "user" }, audio: true });
+  }
+  if (typeof devices.getDisplayMedia !== "function") {
+    throw new DOMException("getDisplayMedia missing", "NotSupportedError");
+  }
+  const mobile = window.matchMedia("(pointer: coarse)").matches || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent);
+  // Screen audio is desktop-only. Asking for it on a phone rejects the whole capture
+  // and used to be reported as "use HTTPS", even when the page already was HTTPS.
+  if (!mobile) {
+    try {
+      return await devices.getDisplayMedia({ video: true, audio: true });
+    } catch (problem) {
+      const name = problem instanceof DOMException ? problem.name : "";
+      if (name === "NotAllowedError" || name === "AbortError") throw problem;
+    }
+  }
+  return devices.getDisplayMedia({ video: true });
+}
+
 export const Route = createFileRoute("/live/$streamId")({
   component: StreamPage,
 });
@@ -84,21 +121,9 @@ function Stream({ id }: { id: string }) {
     setError("");
     let media: MediaStream;
     try {
-      if (info.mode === "screen") {
-        if (!navigator.mediaDevices?.getDisplayMedia) {
-          return setError(t.mediaError);
-        }
-        // Prefer video+audio; some browsers reject audio with display media.
-        try {
-          media = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-        } catch {
-          media = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false });
-        }
-      } else {
-        media = await navigator.mediaDevices.getUserMedia({ video: true, audio: true });
-      }
-    } catch {
-      return setError(t.mediaError);
+      media = await capture(info.mode);
+    } catch (problem) {
+      return setError(captureError(t, info.mode, problem));
     }
     try {
       if (!alive.current) throw new Error("left");

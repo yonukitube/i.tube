@@ -119,6 +119,7 @@ export async function updateVideo(request: Request, id: string) {
 
 export async function deleteVideo(request: Request, id: string) {
   const row = ownVideo(request, id);
+  run("delete from comments where video_id = ?", id);
   run("delete from videos where id = ?", id);
   await removeFile(row.file);
   await removeFile(row.thumb);
@@ -127,6 +128,71 @@ export async function deleteVideo(request: Request, id: string) {
 
 export function addView(id: string) {
   run("update videos set views = views + 1 where id = ? and visibility = 'public'", id);
+  return json({ ok: true });
+}
+
+function visibleVideo(request: Request, id: string) {
+  const row = get<Row>("select * from videos where id = ?", id);
+  if (!row) throw new HttpError(404, "not_found");
+  const viewer = currentUser(request)?.id ?? "";
+  if (row.visibility !== "public" && row.user_id !== viewer) throw new HttpError(404, "not_found");
+  return row;
+}
+
+function authorName(userId: string, username: string) {
+  const channel = get<{ name: string }>("select name from channels where user_id = ?", userId);
+  const name = channel?.name.trim();
+  return name || username;
+}
+
+export function listComments(request: Request, videoId: string) {
+  visibleVideo(request, videoId);
+  const viewer = currentUser(request)?.id ?? "";
+  const comments = all<{ id: string; user_id: string; name: string; body: string; created_at: number }>(
+    "select id, user_id, name, body, created_at from comments where video_id = ? order by created_at desc limit 200",
+    videoId,
+  ).map((row) => ({
+    id: row.id,
+    name: row.name,
+    text: row.body,
+    at: row.created_at,
+    mine: row.user_id === viewer && viewer !== "",
+  }));
+  return json({ comments });
+}
+
+export async function postComment(request: Request, videoId: string) {
+  const user = requireUser(request);
+  visibleVideo(request, videoId);
+  limit(`comment:${user.id}`, 40, 10 * 60 * 1000);
+  const input = await body(request);
+  const message = text(input.text, 400);
+  if (!message) throw new HttpError(400, "comment_required");
+  const id = newId();
+  const at = Date.now();
+  const name = authorName(user.id, user.username);
+  run(
+    "insert into comments (id, video_id, user_id, name, body, created_at) values (?, ?, ?, ?, ?, ?)",
+    id,
+    videoId,
+    user.id,
+    name,
+    message,
+    at,
+  );
+  return json({ comment: { id, name, text: message, at, mine: true } });
+}
+
+export function deleteComment(request: Request, videoId: string, commentId: string) {
+  const user = requireUser(request);
+  const row = get<{ user_id: string }>(
+    "select user_id from comments where id = ? and video_id = ?",
+    commentId,
+    videoId,
+  );
+  if (!row) throw new HttpError(404, "not_found");
+  if (row.user_id !== user.id) throw new HttpError(403, "not_allowed");
+  run("delete from comments where id = ?", commentId);
   return json({ ok: true });
 }
 
@@ -139,73 +205,5 @@ export async function updateChannel(request: Request) {
   const avatar = input.avatar ? ownUpload(user.id, input.avatar, "avatar") : old;
   run("update channels set name = ?, about = ?, avatar = ? where user_id = ?", name, text(input.about, 1000, true), avatar, user.id);
   if (avatar !== old) await removeFile(old);
-  return json({ ok: true });
-}
-
-type CommentRow = {
-  id: string;
-  video_id: string;
-  user_id: string;
-  name: string;
-  text: string;
-  created_at: number;
-};
-
-export function listComments(videoId: string) {
-  const video = get("select id from videos where id = ? and visibility = 'public'", videoId)
-    ?? get("select id from videos where id = ?", videoId);
-  if (!video) throw new HttpError(404, "not_found");
-  const rows = all<CommentRow>(
-    "select * from comments where video_id = ? order by created_at desc limit 200",
-    videoId,
-  );
-  return json({
-    comments: rows.map((row) => ({
-      id: row.id,
-      videoId: row.video_id,
-      userId: row.user_id,
-      name: row.name,
-      text: row.text,
-      at: row.created_at,
-    })),
-  });
-}
-
-export async function addComment(request: Request, videoId: string) {
-  const user = requireUser(request);
-  limit(`comment:${user.id}`, 30, 60_000);
-  const video = get<{ id: string; visibility: string; user_id: string }>(
-    "select id, visibility, user_id from videos where id = ?",
-    videoId,
-  );
-  if (!video) throw new HttpError(404, "not_found");
-  if (video.visibility !== "public" && video.user_id !== user.id) throw new HttpError(404, "not_found");
-  const input = await body(request);
-  const message = text(input.text, 400);
-  if (!message) throw new HttpError(400, "bad_request");
-  const channel = get<{ name: string }>("select name from channels where user_id = ?", user.id);
-  const name = channel?.name || user.username;
-  const id = newId();
-  const at = Date.now();
-  run(
-    "insert into comments (id, video_id, user_id, name, text, created_at) values (?, ?, ?, ?, ?, ?)",
-    id,
-    videoId,
-    user.id,
-    name,
-    message,
-    at,
-  );
-  return json({
-    comment: { id, videoId, userId: user.id, name, text: message, at },
-  });
-}
-
-export function deleteComment(request: Request, commentId: string) {
-  const user = requireUser(request);
-  const row = get<CommentRow>("select * from comments where id = ?", commentId);
-  if (!row) throw new HttpError(404, "not_found");
-  if (row.user_id !== user.id) throw new HttpError(403, "not_allowed");
-  run("delete from comments where id = ?", commentId);
   return json({ ok: true });
 }

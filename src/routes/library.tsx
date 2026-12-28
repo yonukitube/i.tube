@@ -1,7 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useState } from "react";
 import { Shell } from "@/components/shell";
-import { VideoCard } from "@/components/video-card";
+import { FeedGrids } from "@/components/video-card";
 import type { Video } from "@/data/catalog";
 import { useI18n, type CopyKey } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library-store";
@@ -54,10 +54,8 @@ function LibraryPage() {
         {current.items.length === 0 ? (
           <p className="py-16 text-muted">{t[current.empty]}</p>
         ) : (
-          <div className="mt-6 grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-            {current.items.map((video) => (
-              <VideoCard key={video.id} video={video} />
-            ))}
+          <div className="mt-6">
+            <FeedGrids videos={current.items} />
           </div>
         )}
       </div>

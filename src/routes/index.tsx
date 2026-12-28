@@ -1,6 +1,6 @@
 import { Link, createFileRoute } from "@tanstack/react-router";
 import { Shell } from "@/components/shell";
-import { VideoCard } from "@/components/video-card";
+import { FeedGrids } from "@/components/video-card";
 import { useI18n } from "@/lib/i18n";
 import { useLibrary } from "@/lib/library-store";
 import { useShuffled, useSite } from "@/lib/site-store";
@@ -50,26 +50,20 @@ function Home() {
         {continueVideos.length ? (
           <section className="mt-2">
             <h2 className="mb-3 text-lg font-medium">{t.continue}</h2>
-            <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-              {continueVideos.slice(0, 4).map((video) => (
-                <VideoCard key={video.id} video={video} />
-              ))}
-            </div>
+            <FeedGrids videos={continueVideos.slice(0, 8)} />
           </section>
         ) : null}
-        <h1 className="mb-4 mt-6 text-lg font-medium">{t.trending}</h1>
-        {loaded && videos.length === 0 ? (
-          <div className="py-16 text-center">
-            <p className="text-muted">{t.emptyHome}</p>
-            <Link to={user ? "/upload" : "/account"} className="mt-4 inline-block rounded-full bg-fg px-4 py-2 text-sm font-medium text-bg">
-              {user ? t.upload : t.signUp}
-            </Link>
-          </div>
-        ) : null}
-        <div className="grid grid-cols-1 gap-x-4 gap-y-8 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
-          {videos.map((video) => (
-            <VideoCard key={video.id} video={video} />
-          ))}
+        <div className="mt-2">
+          {loaded && videos.length === 0 ? (
+            <div className="py-16 text-center">
+              <p className="text-muted">{t.emptyHome}</p>
+              <Link to={user ? "/upload" : "/account"} className="mt-4 inline-block rounded-full bg-fg px-4 py-2 text-sm font-medium text-bg">
+                {user ? t.upload : t.signUp}
+              </Link>
+            </div>
+          ) : (
+            <FeedGrids videos={videos} longTitle={cat === "short" ? undefined : t.trending} />
+          )}
         </div>
       </div>
     </Shell>

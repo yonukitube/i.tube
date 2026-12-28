@@ -42,10 +42,10 @@ create table if not exists comments (
   video_id text not null references videos(id) on delete cascade,
   user_id text not null references users(id) on delete cascade,
   name text not null,
-  text text not null,
+  body text not null,
   created_at integer not null
 );
-create index if not exists comments_video_idx on comments(video_id, created_at desc);
+create index if not exists comments_by_video on comments (video_id, created_at desc);
 `;
 
 const holder = globalThis as typeof globalThis & { __itubeDb__?: DatabaseSync };
@@ -55,6 +55,37 @@ function db() {
     mkdirSync(FILES_DIR, { recursive: true });
     const instance = new DatabaseSync(join(DATA_DIR, "itube.db"));
     instance.exec(SCHEMA);
+
+    // CREATE TABLE IF NOT EXISTS does not add or rename columns in an existing database.
+    // Upgrade older comments tables in place while preserving existing comment data.
+    let commentColumns = instance.prepare("pragma table_info(comments)").all() as { name: string }[];
+    const hasColumn = (name: string) => commentColumns.some((column) => column.name === name);
+
+    // Older installations stored the comment content in `text`, while current
+    // queries use `body`. Rename it instead of adding an empty column.
+    if (!hasColumn("body") && hasColumn("text")) {
+      instance.exec("alter table comments rename column text to body");
+      commentColumns = instance.prepare("pragma table_info(comments)").all() as { name: string }[];
+    } else if (!hasColumn("body")) {
+      // Handle unusually old/incomplete schemas that have neither column.
+      instance.exec("alter table comments add column body text not null default ''");
+      commentColumns = instance.prepare("pragma table_info(comments)").all() as { name: string }[];
+    }
+
+    if (!hasColumn("name")) {
+      instance.exec("alter table comments add column name text not null default ''");
+      commentColumns = instance.prepare("pragma table_info(comments)").all() as { name: string }[];
+    }
+    instance.exec(`
+      update comments
+      set name = coalesce(
+        nullif((select name from channels where channels.user_id = comments.user_id), ''),
+        (select username from users where users.id = comments.user_id),
+        'User'
+      )
+      where name is null or name = ''
+    `);
+
     holder.__itubeDb__ = instance;
   }
   return holder.__itubeDb__;
